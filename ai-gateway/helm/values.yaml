@@ -1,0 +1,166 @@
+replicaCount: 1
+
+image:
+  # Red Hat ET build of Praxis AI. It is built with the experimental OpenAI
+  # Responses/Conversations features and the PostgreSQL store
+  # (full,openai-all,store-postgres,...). The upstream release image is
+  # ghcr.io/praxis-proxy/ai (tags such as 0.15.1, latest, nightly).
+  repository: quay.io/redhat-et/praxis-ai
+  # Pinned to an immutable build. The mutable "main" tag tracks the fork's tip.
+  tag: sha-a10b1bc9904b5e23c3519413986fa5cb3b38da3a
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  # Generated from the fullname template when empty
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# Praxis AI refuses to start as root, and the image runs as the non-root
+# "praxis" user. OpenShift's restricted SCC assigns an arbitrary UID, which
+# also works.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# OpenShift Route for external access to the gateway
+route:
+  enabled: true
+  host: ""
+  annotations:
+    # LLM responses, especially streamed ones, can outlast the 30s router default
+    haproxy.router.openshift.io/timeout: 10m
+  tls:
+    enabled: true
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# The admin listener (health and metrics) binds to loopback, because Praxis AI
+# rejects a public admin bind unless insecure options are set. The probes
+# therefore run inside the container (exec + wget) instead of using httpGet.
+livenessProbe:
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+readinessProbe:
+  initialDelaySeconds: 2
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# -----------------------------------------------------------------------------
+# Gateway configuration
+#
+# These values generate a praxis.yaml that fronts one OpenAI Chat
+# Completions-compatible backend (by default an llm-service vLLM
+# InferenceService):
+#   - OpenAI traffic (/v1/chat/completions, /v1/completions, /v1/models, ...)
+#     is proxied unchanged.
+#   - Anthropic Messages traffic (POST /v1/messages) is translated to Chat
+#     Completions and back, including streaming, so Anthropic clients such as
+#     Claude Code can use vLLM models.
+#
+# For anything more advanced (multiple backends, model-based routing, MCP, rate
+# limits, guardrails, ...) set `config` or `existingConfigMap` below and write
+# your own Praxis AI configuration.
+# -----------------------------------------------------------------------------
+gateway:
+  # Where the proxy listens inside the pod. Must match service.port.
+  listenPort: 8080
+  adminPort: 9901
+  shutdownTimeoutSecs: 5
+
+  backend:
+    # host:port of the Chat Completions backend. The default is the predictor
+    # Service that llm-service creates for llama-3-2-3b-instruct in raw
+    # deployment mode. Use a fully qualified name
+    # (<svc>.<namespace>.svc.cluster.local:80) for another namespace.
+    endpoint: "llama-3-2-3b-instruct-predictor:80"
+    # Cluster Service names resolve to private IPs, which Praxis AI blocks by
+    # default (SSRF protection). Hostnames listed here are allowed. When empty,
+    # the host part of `endpoint` is trusted.
+    trustedPrivateEndpoints: []
+    # Enable for HTTPS backends (for example a hosted API)
+    tls:
+      enabled: false
+      # Defaults to the endpoint host when empty
+      sni: ""
+    # Optional backend API key, injected as "Authorization: Bearer <key>".
+    # Use this when vLLM runs with --api-key or for hosted providers.
+    apiKey:
+      value: ""
+      existingSecret: ""
+      existingSecretKey: "api-key"
+
+  # Anthropic Messages -> Chat Completions translation
+  anthropicTranslation:
+    enabled: true
+    maxBodyBytes: 1048576
+    # Anthropic-only features that are stripped (and reported via the
+    # x-degraded-features header) instead of rejected with a 400. Claude Code
+    # always sends both, so remove them only if you want strict behavior.
+    allowLossyFeatures:
+      - prompt_caching
+      - extended_thinking
+
+  # Optional HTTP Basic auth for clients calling the gateway. The client's
+  # Authorization header is stripped before the request reaches the backend.
+  auth:
+    enabled: false
+    username: gateway
+    password: ""
+    existingSecret: ""
+    existingSecretKey: "password"
+
+# Full Praxis AI configuration (raw YAML string). When set, it replaces the
+# configuration generated from `gateway`. Example configurations:
+# https://github.com/praxis-proxy/ai/tree/main/examples/configs
+# Listeners must bind 0.0.0.0 to be reachable through the Service.
+config: ""
+
+# Use an existing ConfigMap instead. It must contain a `praxis.yaml` key.
+existingConfigMap: ""
+
+# Extra environment variables for the gateway container, for example
+# secrets referenced by `env_var` fields in a custom config.
+env: []
+# - name: OPENAI_API_KEY
+#   valueFrom:
+#     secretKeyRef:
+#       name: openai
+#       key: api-key
+
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

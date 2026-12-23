@@ -1,0 +1,15 @@
+{{- if not .Values.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ai-gateway.fullname" . }}
+  labels:
+    {{- include "ai-gateway.labels" . | nindent 4 }}
+data:
+  praxis.yaml: |
+    {{- if .Values.config }}
+    {{- tpl .Values.config . | nindent 4 }}
+    {{- else }}
+    {{- include "ai-gateway.generatedConfig" . | nindent 4 }}
+    {{- end }}
+{{- end }}

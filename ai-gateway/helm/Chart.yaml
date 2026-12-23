@@ -1,0 +1,21 @@
+apiVersion: v2
+name: ai-gateway
+description: AI gateway for OpenShift based on Praxis AI - provider-aware routing, protocol translation, and policy for LLM traffic
+type: application
+# Chart version for ai-architecture-charts publishing (semver of this package).
+# Note: the publish workflow sets appVersion equal to version, so the Praxis AI
+# image is pinned in values.yaml (image.tag), not here.
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - ai-gateway
+  - praxis
+  - praxis-ai
+  - llm
+  - proxy
+  - openai
+  - anthropic
+home: https://github.com/praxis-proxy/ai
+sources:
+  - https://github.com/praxis-proxy/ai
+  - https://github.com/redhat-et/praxis-ai
