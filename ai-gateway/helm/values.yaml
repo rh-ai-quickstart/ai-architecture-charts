@@ -99,11 +99,13 @@ gateway:
   shutdownTimeoutSecs: 5
 
   backend:
-    # host:port of the Chat Completions backend. The default is the predictor
-    # Service that llm-service creates for llama-3-2-3b-instruct in raw
-    # deployment mode. Use a fully qualified name
+    # host:port of the Chat Completions backend. The default is the
+    # <model>-vllm ClusterIP Service (port 80 -> vLLM 8080) that llm-service
+    # creates for llama-3-2-3b-instruct. Avoid <model>-predictor:80: in raw
+    # deployment mode KServe makes that Service headless, so it resolves to
+    # the pod IP and port 80 is not mapped to 8080. Use a fully qualified name
     # (<svc>.<namespace>.svc.cluster.local:80) for another namespace.
-    endpoint: "llama-3-2-3b-instruct-predictor:80"
+    endpoint: "llama-3-2-3b-instruct-vllm:80"
     # Cluster Service names resolve to private IPs, which Praxis AI blocks by
     # default (SSRF protection). Hostnames listed here are allowed. When empty,
     # the host part of `endpoint` is trusted.

@@ -42,7 +42,7 @@ Praxis AI can do much more than the default configuration shows. Through a custo
 
 ### Basic Installation
 
-Deploy a model with llm-service, then point the gateway at its predictor Service:
+Deploy a model with llm-service, then point the gateway at its `-vllm` Service:
 
 ```bash
 helm install llm-service ./llm-service/helm \
@@ -51,13 +51,16 @@ helm install llm-service ./llm-service/helm \
 helm install ai-gateway ./ai-gateway/helm
 ```
 
-The default backend is `llama-3-2-3b-instruct-predictor:80`. That is the Service llm-service creates for that model in raw deployment mode, in the same namespace.
+The default backend is `llama-3-2-3b-instruct-vllm:80`. llm-service creates a `<model>-vllm` ClusterIP Service for each enabled model, which maps port 80 to vLLM's port 8080, in the same namespace.
+
+> [!NOTE]
+> Don't use `<model>-predictor:80`. In raw deployment mode KServe creates the predictor Service as headless (`clusterIP: None`), so the name resolves to the pod IP and port 80 is not mapped to 8080. The gateway then fails with `Upstream ConnectRefused`. If you want the predictor Service, use `<model>-predictor:8080`.
 
 ### Installation with a Different Model or Namespace
 
 ```bash
 helm install ai-gateway ./ai-gateway/helm \
-  --set gateway.backend.endpoint=llama-3-1-8b-instruct-predictor.models.svc.cluster.local:80
+  --set gateway.backend.endpoint=llama-3-1-8b-instruct-vllm.models.svc.cluster.local:80
 ```
 
 ### Installation with a Backend API Key
@@ -99,7 +102,7 @@ helm install ai-gateway ./ai-gateway/helm \
 | `service.port` | Service port | `8080` |
 | `route.enabled` | Create an OpenShift Route | `true` |
 | `route.host` | Route hostname (generated when empty) | `""` |
-| `gateway.backend.endpoint` | Backend `host:port` | `llama-3-2-3b-instruct-predictor:80` |
+| `gateway.backend.endpoint` | Backend `host:port` | `llama-3-2-3b-instruct-vllm:80` |
 | `gateway.backend.trustedPrivateEndpoints` | Hostnames allowed to resolve to private IPs | host of `endpoint` |
 | `gateway.backend.tls.enabled` | Use TLS to the backend | `false` |
 | `gateway.backend.apiKey.existingSecret` | Secret with the backend API key | `""` |
@@ -129,9 +132,9 @@ Praxis AI blocks upstream hostnames that resolve to private IPs by default, as S
 ```yaml
 gateway:
   backend:
-    endpoint: "my-model-predictor.models.svc.cluster.local:80"
+    endpoint: "my-model-vllm.models.svc.cluster.local:80"
     trustedPrivateEndpoints:
-      - my-model-predictor.models.svc.cluster.local
+      - my-model-vllm.models.svc.cluster.local
 ```
 
 ### Anthropic Translation
@@ -161,9 +164,9 @@ config: |
         - filter: load_balancer
           clusters:
             - name: vllm
-              trusted_private_endpoints: ["llama-3-2-3b-instruct-predictor"]
+              trusted_private_endpoints: ["llama-3-2-3b-instruct-vllm"]
               endpoints:
-                - "llama-3-2-3b-instruct-predictor:80"
+                - "llama-3-2-3b-instruct-vllm:80"
 
   admin:
     metrics_address: "127.0.0.1:9901"   # keep loopback; probes run inside the pod
@@ -251,7 +254,8 @@ oc exec deploy/ai-gateway -- wget -qO- http://127.0.0.1:9901/metrics
 
 3. **502/503 from the gateway**
    - Check that the backend is ready: `oc get inferenceservice`.
-   - Check that `gateway.backend.endpoint` matches the predictor Service name and port: `oc get svc`.
+   - Check that `gateway.backend.endpoint` matches the `<model>-vllm` Service name and port: `oc get svc`.
+   - `Upstream ConnectRefused` to a `10.128.x.x`-style pod IP usually means the endpoint points at the headless `<model>-predictor` Service on port 80. Use `<model>-vllm:80` instead.
 
 4. **400 on `/v1/messages`**
    - The request uses an Anthropic feature that Chat Completions cannot represent. The response body names it. Add the feature to `allowLossyFeatures` if one is listed there, or remove it from the request.
