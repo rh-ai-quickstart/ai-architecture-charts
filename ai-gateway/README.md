@@ -166,7 +166,7 @@ config: |
                 - "llama-3-2-3b-instruct-predictor:80"
 
   admin:
-    address: "127.0.0.1:9901"   # keep loopback; probes run inside the pod
+    metrics_address: "127.0.0.1:9901"   # keep loopback; probes run inside the pod
 
 env:
   - name: OPENAI_API_KEY
@@ -180,7 +180,7 @@ The `config` value is passed through Helm's `tpl`, so you can reference release 
 
 Keep these rules when you write your own configuration:
 - Bind the proxy listener to `0.0.0.0:<gateway.listenPort>` (default `8080`).
-- Keep `admin.address` on `127.0.0.1:<gateway.adminPort>` (default `9901`). Liveness and readiness probes call `/healthy` from inside the container. A public admin bind requires `insecure_options.allow_public_admin`.
+- Keep `admin.metrics_address` on `127.0.0.1:<gateway.adminPort>` (default `9901`). It serves `/healthy`, `/ready` and `/metrics`, and the liveness and readiness probes call `/healthy` on it from inside the container. Health endpoints are no longer served on `admin.address`, which is now only the `/api` admin API. A public admin bind requires `insecure_options.allow_public_admin`.
 - The config directory `/etc/praxis` is read-only. `/var/lib/praxis` is writable (an `emptyDir`) for stores such as SQLite. Use PostgreSQL for state that must survive restarts.
 
 ## Usage
@@ -244,7 +244,7 @@ oc exec deploy/ai-gateway -- wget -qO- http://127.0.0.1:9901/metrics
 
 1. **Pod in CrashLoopBackOff**
    - Run `oc logs` first. Praxis AI refuses to start on an invalid configuration and logs the reason.
-   - A custom `config` must bind its listener to `0.0.0.0` and keep the admin address on loopback.
+   - A custom `config` must bind its listener to `0.0.0.0` and keep `admin.metrics_address` on loopback.
 
 2. **`upstream hostname resolved to private/reserved IP address`**
    - Add the backend hostname to `gateway.backend.trustedPrivateEndpoints`, or to `trusted_private_endpoints` in a custom config.

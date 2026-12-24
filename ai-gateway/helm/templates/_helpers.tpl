@@ -184,7 +184,7 @@ filter_chains:
             {{- end }}
 
 admin:
-  address: "127.0.0.1:{{ $gw.adminPort }}"
+  metrics_address: "127.0.0.1:{{ $gw.adminPort }}"
 
 shutdown_timeout_secs: {{ $gw.shutdownTimeoutSecs }}
 {{- end }}
