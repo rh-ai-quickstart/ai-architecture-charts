@@ -1,0 +1,25 @@
+Praxis AI gateway deployed as {{ include "ai-gateway.fullname" . }}.
+{{- if not (or .Values.config .Values.existingConfigMap) }}
+
+Backend: {{ .Values.gateway.backend.endpoint }}
+OpenAI-compatible API:  /v1/chat/completions, /v1/completions, /v1/models
+{{- if .Values.gateway.anthropicTranslation.enabled }}
+Anthropic Messages API: /v1/messages (translated to Chat Completions)
+{{- end }}
+{{- end }}
+
+In-cluster URL:
+  http://{{ include "ai-gateway.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+{{- if .Values.route.enabled }}
+
+External URL:
+  GATEWAY_URL={{ if .Values.route.tls.enabled }}https{{ else }}http{{ end }}://$(oc get route {{ include "ai-gateway.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{.spec.host}')
+{{- else }}
+
+Port-forward for local access:
+  oc port-forward -n {{ .Release.Namespace }} svc/{{ include "ai-gateway.fullname" . }} 8080:{{ .Values.service.port }}
+  GATEWAY_URL=http://127.0.0.1:8080
+{{- end }}
+
+Test (-k skips verification of a self-signed Route certificate):
+  curl -k $GATEWAY_URL/v1/models

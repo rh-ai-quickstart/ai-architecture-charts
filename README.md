@@ -1,6 +1,6 @@
 # AI Architecture Charts
 
-A comprehensive collection of Helm charts for deploying end-to-end AI/ML infrastructure on OpenShift, featuring LlamaStack/OGX orchestration, model serving, vector databases, and supporting services.
+A comprehensive collection of Helm charts for deploying end-to-end AI/ML infrastructure on OpenShift, featuring LlamaStack/OGX orchestration, model serving, an AI gateway, vector databases, and supporting services.
 
 ## Overview
 
@@ -37,6 +37,17 @@ High-performance model serving infrastructure using vLLM runtime with OpenShift 
 - Support for any vLLM-compatible models and sizes
 - GPU/CPU deployment flexibility
 - Tool calling and function execution support
+
+### 🌐 AI Gateway
+
+#### [AI Gateway](./ai-gateway/README.md)
+AI gateway based on [Praxis AI](https://github.com/praxis-proxy/ai). It sits between AI clients and model backends, and handles provider-aware routing, protocol translation and policy, so clients keep their own API shape. By default it fronts an LLM Service model and serves both OpenAI and Anthropic APIs from one endpoint.
+
+**Key Features:**
+- OpenAI-compatible passthrough to vLLM and other Chat Completions backends
+- Anthropic Messages to Chat Completions translation, including streaming, so clients such as Claude Code can use vLLM models
+- Backend credential injection and optional gateway authentication
+- Custom Praxis AI configurations for model/MCP routing, token rate limits, guardrails, metering and managed cloud providers (Azure OpenAI, AWS Bedrock, Vertex AI)
 
 ### 📊 Data & Storage Services
 
@@ -172,6 +183,9 @@ helm install ogx-ai ./ogx-ai/helm \
 
 # 5. Deploy ingestion pipeline
 helm install ingestion-pipeline ./ingestion-pipeline/helm
+
+# 6. (Optional) Deploy the AI gateway in front of the model
+helm install ai-gateway ./ai-gateway/helm
 ```
 
 ### RAG Application Setup
@@ -210,6 +224,12 @@ The llama-stack or ogx-ai chart provides orchestration while LLM Service handles
 - LlamaStack/OGX automatically discovers and configures model endpoints
 - Unified API access through LlamaStack or OGX
 
+### AI Gateway + LLM Service
+The ai-gateway chart puts a single, policy-driven endpoint in front of LLM Service models:
+- Clients call the gateway with the OpenAI or Anthropic API
+- The gateway proxies OpenAI traffic and translates Anthropic Messages to Chat Completions for vLLM
+- Backend credentials stay in the gateway, and clients can be required to authenticate
+
 ### Vector Storage Integration
 Both PGVector and Oracle 23ai can serve as vector databases:
 - PGVector: Open-source PostgreSQL with pgvector extension
@@ -229,6 +249,8 @@ graph TB
     LS[LlamaStack / OGX] --> LLM[LLM Service]
     LS --> PG[PGVector]
     LS --> MCP[MCP Servers]
+
+    GW[AI Gateway] --> LLM
     
     IP[Ingestion Pipeline] --> MINIO[MinIO]
     IP --> PG
@@ -315,6 +337,7 @@ Each chart can be deployed individually:
 helm install pgvector ./pgvector/helm
 helm install minio ./minio/helm
 helm install llm-service ./llm-service/helm
+helm install ai-gateway ./ai-gateway/helm
 helm install keycloak ./keycloak/helm \
   --set admin.password=changeme \
   --set pgvector.secret.password=changeme
@@ -357,6 +380,10 @@ dependencies:
     version: "0.8.6"
     repository: "file://../ai-architecture-charts/ogx-ai/helm"
   
+  - name: ai-gateway
+    version: "0.1.0"
+    repository: "file://../ai-architecture-charts/ai-gateway/helm"
+
   - name: ingestion-pipeline
     version: "0.2.18"
     repository: "file://../ai-architecture-charts/ingestion-pipeline/helm"
@@ -641,6 +668,7 @@ Examples:
 - `llama-stack-0.3.0`
 - `ogx-ai-0.8.6`
 - `mcp-servers-0.1.0`
+- `ai-gateway-0.1.0`
 
 ### Container Image Tags
 
