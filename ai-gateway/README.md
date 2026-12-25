@@ -194,12 +194,12 @@ Keep these rules when you write your own configuration:
 # Get the gateway URL
 GATEWAY_URL=https://$(oc get route ai-gateway -o jsonpath='{.spec.host}')
 # or without a Route
-oc port-forward svc/ai-gateway 8080:8080 && GATEWAY_URL=http://127.0.0.1:8080
+oc port-forward svc/ai-gateway 8080:8080 & GATEWAY_URL=http://127.0.0.1:8080
 
 # OpenAI-compatible API (passthrough)
-curl $GATEWAY_URL/v1/models
+curl -k $GATEWAY_URL/v1/models
 
-curl -X POST $GATEWAY_URL/v1/chat/completions \
+curl -k -X POST $GATEWAY_URL/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "meta-llama/Llama-3.2-3B-Instruct",
@@ -207,7 +207,7 @@ curl -X POST $GATEWAY_URL/v1/chat/completions \
   }'
 
 # Anthropic Messages API (translated)
-curl -X POST $GATEWAY_URL/v1/messages \
+curl -k -X POST $GATEWAY_URL/v1/messages \
   -H "Content-Type: application/json" \
   -H "anthropic-version: 2023-06-01" \
   -d '{
@@ -219,12 +219,23 @@ curl -X POST $GATEWAY_URL/v1/messages \
 
 If `gateway.auth.enabled=true`, add `-u gateway:<password>` to each request.
 
+> [!NOTE]
+> The examples use `curl -k` because many OpenShift clusters serve Routes with a self-signed ingress certificate. Without `-k`, curl fails with `SSL certificate problem: self-signed certificate in certificate chain`. `-k` turns off certificate verification, so on shared or production clusters trust the ingress CA instead:
+>
+> ```bash
+> oc extract secret/router-ca -n openshift-ingress-operator --keys=tls.crt --to=- > ingress-ca.crt  # needs cluster-admin
+> curl --cacert ingress-ca.crt $GATEWAY_URL/v1/models
+> ```
+>
+> `-k` is not needed with the port-forward URL (plain HTTP) or on clusters with a trusted certificate.
+
 ### Using Claude Code Through the Gateway
 
 ```bash
 export ANTHROPIC_BASE_URL=$GATEWAY_URL
 export ANTHROPIC_MODEL=meta-llama/Llama-3.2-3B-Instruct
 export ANTHROPIC_API_KEY=unused   # stripped by the gateway
+export NODE_EXTRA_CA_CERTS=$PWD/ingress-ca.crt   # only for a self-signed Route certificate (see above)
 claude
 ```
 
